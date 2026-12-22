@@ -1,0 +1,60 @@
+x-service: &service
+  build: ./service
+  image: rpp_lab7-service
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: rpp
+      POSTGRES_PASSWORD: rpp
+      POSTGRES_DB: rpp_lab7
+      TZ: Asia/Novosibirsk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rpp -d rpp_lab7"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  app1:
+    <<: *service
+    environment: &env
+      INSTANCE_ID: app-1
+      PORT: 5001
+      DATABASE_URL: postgresql://rpp:rpp@postgres:5432/rpp_lab7
+      TZ: Asia/Novosibirsk
+
+  app2:
+    <<: *service
+    environment:
+      <<: *env
+      INSTANCE_ID: app-2
+      PORT: 5002
+
+  app3:
+    <<: *service
+    environment:
+      <<: *env
+      INSTANCE_ID: app-3
+      PORT: 5003
+
+  balancer:
+    build: ./balancer
+    environment:
+      INSTANCES: app1:5001,app2:5002,app3:5003
+      TZ: Asia/Novosibirsk
+    ports:
+      - "8000:8000"
+    depends_on:
+      - app1
+      - app2
+      - app3
+
+volumes:
+  pgdata:
